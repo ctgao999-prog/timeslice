@@ -136,17 +136,37 @@ import { ref } from 'vue'
 import { useStore } from '../composables/useStore'
 
 const emit = defineEmits(['flyToTimeline'])
-const { state, CATEGORIES, weekDates, parseInput, parseTimeString, createTask, showToast } = useStore()
+const { state, CATEGORIES, weekDates, parseTimeString, createTask, showToast } = useStore()
 const inputRef = ref(null)
 
-function startParsing() {
+async function startParsing() {
   const text = state.inputText.trim()
   if (!text) return
   state.inputState = 'loading'
-  setTimeout(() => {
-    state.parsedResult = { ...parseInput(text), startTimeError: '', endTimeError: '' }
+  try {
+    const res = await fetch('/api/parse', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    const data = await res.json()
+    if (data.error) {
+      showToast(data.error, 'error')
+      state.inputState = 'input'
+      return
+    }
+    state.parsedResult = {
+      ...data,
+      startTime: String(data.start_h).padStart(2, '0') + ':' + String(data.start_m || 0).padStart(2, '0'),
+      endTime: String(data.end_h).padStart(2, '0') + ':' + String(data.end_m || 0).padStart(2, '0'),
+      startTimeError: '',
+      endTimeError: '',
+    }
     state.inputState = 'parsed'
-  }, 1200)
+  } catch (e) {
+    showToast('AI 服务异常，请重试', 'error')
+    state.inputState = 'input'
+  }
 }
 
 function cancelParsed() {
